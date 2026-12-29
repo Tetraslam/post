@@ -1,0 +1,6 @@
+/daemon/target
+/app/target
+*.log
+*.db
+*.db-shm
+*.db-wal

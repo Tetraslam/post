@@ -1,0 +1,275 @@
+//! Visual system for `post`: security-envelope linings, typography roles, icons, and atoms.
+
+use crate::client::Account;
+use crate::field::Pat;
+use rune::tok::{Family, TextStyle};
+use rune::{Color, El, Pixels, Shape, canvas, col, el, oklch, row, text};
+
+pub const FONT_INTER: &[u8] = include_bytes!("../../assets/fonts/Inter.ttf");
+pub const FONT_MONO: &[u8] = include_bytes!("../../assets/fonts/CommitMono-400.ttf");
+pub const FONT_MONO_M: &[u8] = include_bytes!("../../assets/fonts/CommitMono-500.ttf");
+pub const FONT_SERIF: &[u8] = include_bytes!("../../assets/fonts/SourceSerif4.ttf");
+pub const FONT_SERIF_I: &[u8] = include_bytes!("../../assets/fonts/SourceSerif4-Italic.ttf");
+
+pub const W: f32 = 1440.0;
+pub const H: f32 = 900.0;
+#[allow(dead_code)]
+pub const RAIL: f32 = 236.0;
+pub const GUT: f32 = 8.0;
+pub const SCALE: f32 = 2.0;
+pub const SERIF: Family = Family::Named("Source Serif 4");
+
+#[macro_export]
+macro_rules! ico {
+    ($n:literal) => {
+        include_str!(concat!("../../assets/icons/", $n, ".svg"))
+    };
+}
+
+pub fn hex(s: &str) -> Color {
+    rune::color::hex(s).unwrap_or(Color::WHITE)
+}
+
+#[derive(Clone, Copy)]
+pub struct Th {
+    pub dark: bool,
+    pub stock: Color,
+    pub sheet: Color,
+    pub ink: Color,
+    pub ink2: Color,
+    pub ink3: Color,
+    pub ink4: Color,
+    pub line: Color,
+    pub edge: Color,
+    pub wash: Color,
+    pub shadow: Color,
+}
+
+pub fn theme(dark: bool) -> Th {
+    if dark {
+        let ink = hex("#ECEAE4");
+        Th {
+            dark,
+            stock: hex("#0E0D0C"),
+            sheet: hex("#1A1917"),
+            ink,
+            ink2: hex("#BDBAB3"),
+            ink3: hex("#8B8881"),
+            ink4: hex("#5F5C57"),
+            line: ink.alpha(0.07),
+            edge: ink.alpha(0.09),
+            wash: ink.alpha(0.05),
+            shadow: Color::BLACK,
+        }
+    } else {
+        let ink = hex("#17181C");
+        Th {
+            dark,
+            stock: hex("#F5F5F3"),
+            sheet: hex("#FEFEFC"),
+            ink,
+            ink2: hex("#464850"),
+            ink3: hex("#7B7E87"),
+            ink4: hex("#A9ACB3"),
+            line: ink.alpha(0.075),
+            edge: ink.alpha(0.10),
+            wash: ink.alpha(0.04),
+            shadow: hex("#1B2030"),
+        }
+    }
+}
+
+pub fn pat_from_str(s: &str) -> Pat {
+    match s {
+        "hatch" => Pat::Hatch,
+        "wave" => Pat::Wave,
+        "dots" => Pat::Dots,
+        "plus" => Pat::Plus,
+        "herring" => Pat::Herring,
+        "basket" => Pat::Basket,
+        "scale" => Pat::Scale,
+        "confetti" => Pat::Confetti,
+        _ => Pat::Weave,
+    }
+}
+
+pub fn acct_ink(a: &Account, th: Th) -> Color {
+    if th.dark {
+        oklch(0.78, a.chroma * 0.85, a.hue)
+    } else {
+        oklch(a.lightness, a.chroma, a.hue)
+    }
+}
+
+pub fn all_ink(th: Th) -> Color {
+    if th.dark {
+        oklch(0.78, 0.010, 85.0)
+    } else {
+        oklch(0.45, 0.012, 85.0)
+    }
+}
+
+pub fn sans(size: f32, weight: f32, lh: f32) -> TextStyle {
+    TextStyle {
+        family: Family::Sans,
+        line_height: lh,
+        features: "'calt' 1, 'ss03' 1",
+        ..TextStyle::new(size, weight)
+    }
+}
+
+pub fn num(size: f32, weight: f32, lh: f32) -> TextStyle {
+    TextStyle {
+        family: Family::Sans,
+        line_height: lh,
+        features: "'tnum' 1, 'calt' 1",
+        ..TextStyle::new(size, weight)
+    }
+}
+
+pub fn serif(size: f32, weight: f32, lh: f32) -> TextStyle {
+    TextStyle {
+        family: SERIF,
+        line_height: lh,
+        ..TextStyle::new(size, weight)
+    }
+}
+
+pub fn serif_i(size: f32, weight: f32, lh: f32) -> TextStyle {
+    TextStyle {
+        family: SERIF,
+        line_height: lh,
+        italic: true,
+        ..TextStyle::new(size, weight)
+    }
+}
+
+pub fn mono(size: f32, weight: f32, lh: f32) -> TextStyle {
+    TextStyle {
+        family: Family::Mono,
+        line_height: lh,
+        ..TextStyle::new(size, weight)
+    }
+}
+
+pub fn icon(svg: &str, size: f32, c: Color) -> El {
+    let mut sh = Shape::new();
+    for part in svg.split(" d=\"").skip(1) {
+        if let Some(end) = part.find('"') {
+            sh = sh.fill_svg(&part[..end], c);
+        }
+    }
+    canvas(sh.view_box(256.0, 256.0)).size(size, size)
+}
+
+pub fn tile(px: &Pixels, size: f32) -> El {
+    el().size(size, size).radius(size * 0.27).pixels(px)
+}
+
+pub fn keycap(label: &str, th: Th) -> El {
+    let (bg, bd) = if th.dark {
+        (th.ink.alpha(0.06), th.ink.alpha(0.14))
+    } else {
+        (th.sheet, th.ink.alpha(0.13))
+    };
+    row()
+        .h(18.0)
+        .min_w(18.0)
+        .px(5.0)
+        .radius(5.0)
+        .fill(bg)
+        .border(1.0, bd)
+        .items_center()
+        .justify_center()
+        .shadow(1.0, 0.0, th.ink.alpha(if th.dark { 0.0 } else { 0.08 }))
+        // a shortcut given another key shows the key you actually press
+        .child(text(crate::keys::shown(label)).font(mono(10.5, 500.0, 14.0)).color(th.ink2))
+}
+
+pub fn hint(key: &str, label: &str, th: Th) -> El {
+    row()
+        .gap(6.0)
+        .items_center()
+        .child(keycap(key, th))
+        .child(text(label).font(sans(12.0, 400.0, 16.0)).color(th.ink3))
+}
+
+pub fn sheet(th: Th) -> El {
+    col()
+        .fill(th.sheet)
+        .radius(12.0)
+        .border(1.0, th.edge)
+        .shadow(1.0, 2.0, th.shadow.alpha(if th.dark { 0.40 } else { 0.05 }))
+        .shadow(10.0, 30.0, th.shadow.alpha(if th.dark { 0.45 } else { 0.07 }))
+}
+
+pub fn icon_btn(svg: &str, th: Th) -> El {
+    row()
+        .size(30.0, 30.0)
+        .radius(8.0)
+        .items_center()
+        .justify_center()
+        .hover_fill(th.wash)
+        .child(icon(svg, 16.0, th.ink2))
+}
+
+pub fn fmt_time_short(ts: i64) -> String {
+    use chrono::{Local, TimeZone};
+    let now = Local::now();
+    let Some(dt) = Local.timestamp_opt(ts, 0).single() else {
+        return String::new();
+    };
+    if dt.date_naive() == now.date_naive() {
+        dt.format("%H:%M").to_string()
+    } else if (now.timestamp() - ts) < 86400 * 6 && now.timestamp() >= ts {
+        dt.format("%a").to_string()
+    } else if needs_year(ts) {
+        dt.format("%b %Y").to_string()
+    } else {
+        dt.format("%b %-d").to_string()
+    }
+}
+
+/// A date carries its year unless it falls within the last eleven months. A date without a year
+/// is then never ambiguous, and nothing changes on January 1.
+pub fn needs_year(ts: i64) -> bool {
+    let now = chrono::Local::now().timestamp();
+    !(now - 334 * 86400..=now + 86400).contains(&ts)
+}
+
+pub fn day_bucket(ts: i64) -> &'static str {
+    use chrono::{Local, TimeZone};
+    let now = Local::now().date_naive();
+    let Some(dt) = Local.timestamp_opt(ts, 0).single() else {
+        return "Earlier";
+    };
+    let days = (now - dt.date_naive()).num_days();
+    if days <= 0 {
+        "Today"
+    } else if days == 1 {
+        "Yesterday"
+    } else if days < 7 {
+        "Earlier this week"
+    } else {
+        "Earlier"
+    }
+}
+
+pub fn fmt_bytes(b: i64) -> String {
+    if b <= 0 {
+        "".into()
+    } else if b < 1024 {
+        format!("{b} B")
+    } else if b < 1024 * 1024 {
+        format!("{} KB", b / 1024)
+    } else {
+        format!("{:.1} MB", b as f64 / (1024.0 * 1024.0))
+    }
+}
+
+pub fn now_unix() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
