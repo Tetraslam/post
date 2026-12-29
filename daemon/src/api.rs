@@ -2,9 +2,10 @@ use crate::db::MailDb;
 use crate::model::*;
 use crate::render::{HtmlRenderer, hit_link};
 use crate::{sync_gmail, sync_graph, sync_imap};
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::IntoResponse;
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
@@ -70,7 +71,28 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/outbox/{id}/retry", post(retry_outbox))
         .route("/api/sync", post(trigger_sync))
         .route("/api/backfill", post(trigger_backfill))
+        .layer(middleware::from_fn(reject_cross_origin))
         .with_state(state)
+}
+
+fn is_local_origin(origin: &str) -> bool {
+    let Ok(url) = url::Url::parse(origin) else {
+        return false;
+    };
+    if !matches!(url.scheme(), "http" | "https") {
+        return false;
+    }
+    matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
+}
+
+async fn reject_cross_origin(req: Request, next: Next) -> Response {
+    if let Some(val) = req.headers().get(axum::http::header::ORIGIN) {
+        let allowed = val.to_str().is_ok_and(is_local_origin);
+        if !allowed {
+            return (StatusCode::FORBIDDEN, "cross-origin requests are not allowed").into_response();
+        }
+    }
+    next.run(req).await
 }
 
 async fn health() -> impl IntoResponse {
@@ -1565,4 +1587,21 @@ pub async fn dispatch_due_outbox(st: Arc<AppState>) {
 
 fn err500(e: impl std::fmt::Display) -> (StatusCode, String) {
     (StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_local_origin;
+
+    #[test]
+    fn origin_guard_allows_only_loopback() {
+        assert!(is_local_origin("http://127.0.0.1:4729"));
+        assert!(is_local_origin("http://localhost:3000"));
+        assert!(is_local_origin("http://[::1]:4729"));
+        assert!(!is_local_origin("https://evil.example"));
+        assert!(!is_local_origin("http://localhost.evil.example"));
+        assert!(!is_local_origin("http://127.0.0.1.evil.example"));
+        assert!(!is_local_origin("null"));
+        assert!(!is_local_origin("file://"));
+    }
 }

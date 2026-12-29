@@ -78,6 +78,8 @@ pub struct Prefs {
     /// Keep NSFW mail out of every list until asked for (Shift H). The daemon reads this too:
     /// it is what makes it judge mail at all.
     pub hide_nsfw: bool,
+    /// Fetch remote HTTP(S) images in HTML emails (default on). Turn off to block tracking pixels.
+    pub load_remote_images: bool,
 }
 
 impl Default for Prefs {
@@ -96,6 +98,7 @@ impl Default for Prefs {
             notify: NotifyPrefs::default(),
             keys: Default::default(),
             hide_nsfw: false,
+            load_remote_images: true,
         }
     }
 }

@@ -161,8 +161,16 @@ fn decode_data_url(url: &str) -> Option<Bytes> {
     }
 }
 
+pub fn load_remote_images() -> bool {
+    std::fs::read_to_string(crate::auth::config_dir().join("prefs.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.get("load_remote_images")?.as_bool())
+        .unwrap_or(true)
+}
+
 pub struct HtmlRenderer {
-    cache: Mutex<HashMap<(String, u32, u32), RenderedPlate>>,
+    cache: Mutex<HashMap<(String, u32, u32, bool), RenderedPlate>>,
     assets: AssetCache,
 }
 
@@ -183,13 +191,15 @@ impl HtmlRenderer {
         http: Option<(&reqwest::Client, tokio::runtime::Handle)>,
     ) -> RenderedPlate {
         let scale_key = (scale * 100.0).round() as u32;
-        let ck = (key.to_string(), logical_w, scale_key);
+        let remote = load_remote_images();
+        let ck = (key.to_string(), logical_w, scale_key, remote);
         if let Ok(g) = self.cache.lock() {
             if let Some(hit) = g.get(&ck) {
                 return hit.clone();
             }
         }
-        let rendered = render_html_with_net(html, logical_w, scale, http, &self.assets);
+        let net = if remote { http } else { None };
+        let rendered = render_html_with_net(html, logical_w, scale, net, &self.assets);
         if let Ok(mut g) = self.cache.lock() {
             if g.len() > 80 {
                 g.clear();
@@ -201,20 +211,22 @@ impl HtmlRenderer {
 
     pub fn is_cached(&self, key: &str, logical_w: u32, scale: f64) -> bool {
         let scale_key = (scale * 100.0).round() as u32;
+        let remote = load_remote_images();
         self.cache
             .lock()
             .ok()
-            .is_some_and(|g| g.contains_key(&(key.to_string(), logical_w, scale_key)))
+            .is_some_and(|g| g.contains_key(&(key.to_string(), logical_w, scale_key, remote)))
     }
 
     pub fn get_cached_layout(&self, key: &str, logical_w: u32, scale: f64) -> Option<PlateLayout> {
         let scale_key = (scale * 100.0).round() as u32;
+        let remote = load_remote_images();
         let g = self.cache.lock().ok()?;
-        if let Some(hit) = g.get(&(key.to_string(), logical_w, scale_key)) {
+        if let Some(hit) = g.get(&(key.to_string(), logical_w, scale_key, remote)) {
             return Some(hit.layout.clone());
         }
         g.iter()
-            .find(|((k, _, _), _)| k == key)
+            .find(|((k, _, _, r), _)| k == key && *r == remote)
             .map(|(_, v)| v.layout.clone())
     }
 

@@ -902,6 +902,14 @@ pub fn view_settings(s: &State, th: Th) -> El {
                 .child(seg_btn("Shown", s.prefs.show_peek, Box::new(|st| { st.prefs.show_peek = true; st.prefs.save(); })))
                 .child(seg_btn("Hidden", !s.prefs.show_peek, Box::new(|st| { st.prefs.show_peek = false; st.prefs.save(); })));
 
+            let images_seg = row()
+                .padding(3.0)
+                .gap(2.0)
+                .radius(9.0)
+                .fill(th.ink.alpha(if th.dark { 0.07 } else { 0.05 }))
+                .child(seg_btn("Load", s.prefs.load_remote_images, Box::new(|st| st.set_load_remote_images(true))))
+                .child(seg_btn("Block", !s.prefs.load_remote_images, Box::new(|st| st.set_load_remote_images(false))));
+
             let nsfw_seg = row()
                 .padding(3.0)
                 .gap(2.0)
@@ -942,6 +950,12 @@ pub fn view_settings(s: &State, th: Th) -> El {
                 .child(setting_row(4, "Saved peek widths", "Remembered separately for half-screen and Super+Alt+F full-width", reset_widths))
                 .child(setting_row(
                     5,
+                    "Remote images",
+                    "Fetch external images in HTML emails, or block them to prevent tracking pixels",
+                    images_seg,
+                ))
+                .child(setting_row(
+                    6,
                     "NSFW mail",
                     "Out of every list, search and notification until Shift H; again puts it away",
                     nsfw_seg,

@@ -1236,7 +1236,7 @@ impl State {
 
     pub fn settings_row_count(&self) -> usize {
         match self.settings_tab {
-            SettingsTab::Appearance => 6,
+            SettingsTab::Appearance => 7,
             SettingsTab::Accounts => 1,
             SettingsTab::Shortcuts => 0,
             _ => self.settings_rows().len(),
@@ -1271,17 +1271,23 @@ impl State {
                         self.toggle_peek();
                     }
                 }
-                5 => {
-                    let want = step_choice(if self.prefs.hide_nsfw { 1 } else { 0 }, 2, step) == 1;
-                    if want != self.prefs.hide_nsfw {
-                        self.set_hide_nsfw(want);
-                    }
-                }
                 4 if press => {
                     self.prefs.peek_width_half = 390.0;
                     self.prefs.peek_width_full = 540.0;
                     self.prefs.save();
                     self.show_toast("Reset peek widths", 1.8);
+                }
+                5 => {
+                    let want = step_choice(if self.prefs.load_remote_images { 0 } else { 1 }, 2, step) == 0;
+                    if want != self.prefs.load_remote_images {
+                        self.set_load_remote_images(want);
+                    }
+                }
+                6 => {
+                    let want = step_choice(if self.prefs.hide_nsfw { 1 } else { 0 }, 2, step) == 1;
+                    if want != self.prefs.hide_nsfw {
+                        self.set_hide_nsfw(want);
+                    }
                 }
                 _ => {}
             },
@@ -1948,6 +1954,14 @@ impl State {
     pub fn set_density(&mut self, d: Density) {
         self.prefs.density = d;
         self.prefs.save();
+    }
+
+    pub fn set_load_remote_images(&mut self, on: bool) {
+        self.prefs.load_remote_images = on;
+        self.prefs.save();
+        self.plate_cache.clear();
+        self.plate_inflight.clear();
+        self.request_plate_for_active();
     }
 
     pub fn toggle_peek(&mut self) {
